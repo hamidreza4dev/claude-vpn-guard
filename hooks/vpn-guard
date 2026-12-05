@@ -1,0 +1,19 @@
+#!/bin/bash
+# vpn-guard: control the Claude VPN guard.
+#   vpn-guard status            show VPN state, mode, watchdog, Claude processes
+#   vpn-guard kill-mode on|off  on = kill Claude Desktop + all Claude processes when the VPN drops
+#   vpn-guard log               tail the watchdog log
+source "$HOME/.claude/hooks/vpn-lib.sh"
+mkdir -p "$VPN_GUARD_DIR"
+case "$1 $2" in
+  "kill-mode on")  echo "KILL_CLAUDE_APPS=1" > "$VPN_GUARD_CONFIG"; echo "Kill mode ON — Claude Desktop and all Claude processes will be killed if the VPN drops." ;;
+  "kill-mode off") echo "KILL_CLAUDE_APPS=0" > "$VPN_GUARD_CONFIG"; echo "Kill mode OFF — only busy Claude Code sessions are interrupted." ;;
+  "log "*)         tail -n 30 "$VPN_GUARD_DIR/watchdog.log" ;;
+  "status "*|" ")
+    load_config
+    vpn_up && echo "VPN:        connected" || echo "VPN:        DISCONNECTED"
+    [ "$KILL_CLAUDE_APPS" = "1" ] && echo "Kill mode:  ON" || echo "Kill mode:  off"
+    launchctl print "gui/$(id -u)/com.claude.vpn-watchdog" 2>/dev/null | grep -q 'state = running' && echo "Watchdog:   running" || echo "Watchdog:   NOT running"
+    echo "Claude processes:"; for p in $(claude_all_pids); do printf '  %s  %s\n' "$p" "$(ps -o command= -p "$p" | cut -c1-90)"; done ;;
+  *) sed -n '2,5p' "$0" | sed 's/^# //'; exit 1 ;;
+esac

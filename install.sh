@@ -1,0 +1,39 @@
+#!/bin/bash
+# Install claude-vpn-guard: hooks into ~/.claude, watchdog as a LaunchAgent, `vpn-guard` CLI.
+set -euo pipefail
+cd "$(dirname "$0")"
+command -v jq >/dev/null || { echo "jq is required: brew install jq"; exit 1; }
+
+H="$HOME/.claude/hooks"; S="$HOME/.claude/settings.json"
+LABEL=com.claude.vpn-watchdog; PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+
+mkdir -p "$H" "$HOME/.claude/vpn-guard/active" "$HOME/.local/bin"
+install -m 755 hooks/* "$H/"
+ln -sf "$H/vpn-guard" "$HOME/.local/bin/vpn-guard"
+[ -f "$HOME/.claude/vpn-guard/config" ] || echo "KILL_CLAUDE_APPS=0" > "$HOME/.claude/vpn-guard/config"
+
+# Register the hook on each event (skipped if already present).
+[ -f "$S" ] || echo '{}' > "$S"
+cp "$S" "$S.bak-vpn-guard"
+entry='{"matcher":"","hooks":[{"type":"command","command":"~/.claude/hooks/require-vpn.sh","timeout":5}]}'
+jq --argjson e "$entry" '
+  reduce ("UserPromptSubmit","PreToolUse","PostToolUse","Stop","SessionEnd") as $ev (.;
+    if ((.hooks[$ev] // []) | tostring | test("require-vpn.sh")) then .
+    else .hooks[$ev] = [$e] + (.hooks[$ev] // []) end)' "$S" > "$S.tmp" && mv "$S.tmp" "$S"
+
+cat > "$PLIST" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$LABEL</string>
+  <key>ProgramArguments</key><array><string>/bin/bash</string><string>$H/vpn-watchdog.sh</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardErrorPath</key><string>$HOME/.claude/vpn-guard/watchdog.err</string>
+</dict></plist>
+EOF
+launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$PLIST"
+
+echo "Installed. Restart Claude Code sessions to load the hooks."
+"$H/vpn-guard" status
