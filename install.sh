@@ -2,6 +2,14 @@
 # Install claude-vpn-guard: hooks into ~/.claude, watchdog as a LaunchAgent, `vpn-guard` CLI.
 set -euo pipefail
 cd "$(dirname "$0")"
+STRICT=0; KILL=0
+for a in "$@"; do
+  case "$a" in
+    --strict-mode) STRICT=1 ;;
+    --kill-mode)   KILL=1 ;;
+    *) echo "usage: ./install.sh [--strict-mode] [--kill-mode]"; exit 1 ;;
+  esac
+done
 command -v jq >/dev/null || { echo "jq is required: brew install jq"; exit 1; }
 
 H="$HOME/.claude/hooks"; S="$HOME/.claude/settings.json"
@@ -25,7 +33,8 @@ if [ -z "$BIN" ]; then
   PATH_NOTE="Added ~/.local/bin to your PATH — open a new terminal (or run: source ~/.zshrc) before using vpn-guard."
 fi
 ln -sf "$H/vpn-guard" "$BIN/vpn-guard"
-[ -f "$HOME/.claude/vpn-guard/config" ] || echo "KILL_CLAUDE_APPS=0" > "$HOME/.claude/vpn-guard/config"
+[ $STRICT = 1 ] && "$H/vpn-guard" strict-mode on >/dev/null
+[ $KILL = 1 ]   && "$H/vpn-guard" kill-mode on >/dev/null
 
 # Register the hook on each event (skipped if already present).
 [ -f "$S" ] || echo '{}' > "$S"
