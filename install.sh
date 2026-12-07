@@ -7,9 +7,24 @@ command -v jq >/dev/null || { echo "jq is required: brew install jq"; exit 1; }
 H="$HOME/.claude/hooks"; S="$HOME/.claude/settings.json"
 LABEL=com.claude.vpn-watchdog; PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 
-mkdir -p "$H" "$HOME/.claude/vpn-guard/active" "$HOME/.local/bin"
+mkdir -p "$H" "$HOME/.claude/vpn-guard/active"
 install -m 755 hooks/* "$H/"
-ln -sf "$H/vpn-guard" "$HOME/.local/bin/vpn-guard"
+
+# Put `vpn-guard` in a writable directory that is already on PATH; otherwise use ~/.local/bin and add it to PATH.
+BIN=""
+for d in "$HOME/.local/bin" "$HOME/bin" /opt/homebrew/bin /usr/local/bin; do
+  case ":$PATH:" in *":$d:"*) [ -d "$d" ] && [ -w "$d" ] && { BIN="$d"; break; } ;; esac
+done
+if [ -z "$BIN" ]; then
+  BIN="$HOME/.local/bin"; mkdir -p "$BIN"
+  line='export PATH="$HOME/.local/bin:$PATH"'
+  for rc in "$HOME/.zshrc" "$HOME/.bash_profile"; do
+    [ "$rc" = "$HOME/.bash_profile" ] && [ ! -f "$rc" ] && continue
+    grep -qsF "$line" "$rc" || printf '\n# claude-vpn-guard\n%s\n' "$line" >> "$rc"
+  done
+  PATH_NOTE="Added ~/.local/bin to your PATH — open a new terminal (or run: source ~/.zshrc) before using vpn-guard."
+fi
+ln -sf "$H/vpn-guard" "$BIN/vpn-guard"
 [ -f "$HOME/.claude/vpn-guard/config" ] || echo "KILL_CLAUDE_APPS=0" > "$HOME/.claude/vpn-guard/config"
 
 # Register the hook on each event (skipped if already present).
@@ -35,5 +50,6 @@ EOF
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
 
-echo "Installed. Restart Claude Code sessions to load the hooks."
+echo "Installed. \`vpn-guard\` is in $BIN. Restart Claude Code sessions to load the hooks."
+[ -n "${PATH_NOTE:-}" ] && echo "$PATH_NOTE"
 "$H/vpn-guard" status

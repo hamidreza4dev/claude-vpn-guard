@@ -17,7 +17,7 @@ git clone https://github.com/hamidreza4dev/claude-vpn-guard.git
 cd claude-vpn-guard && ./install.sh
 ```
 
-Then restart your Claude Code sessions.
+Then restart your Claude Code sessions. If the installer says it added `~/.local/bin` to your PATH, open a new terminal first.
 
 ## Use
 
@@ -27,6 +27,8 @@ vpn-guard kill-mode on    # also kill Claude Desktop + all Claude processes on V
 vpn-guard kill-mode off   # default: only interrupt busy Claude Code sessions
 vpn-guard log             # recent actions
 ```
+
+`vpn-guard: command not found`? Open a new terminal, or run it directly: `~/.claude/hooks/vpn-guard`.
 
 ## Uninstall
 
